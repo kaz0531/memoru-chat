@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
     <title>メモルチャット（実験版）</title>
@@ -112,6 +112,7 @@
       }
       /* キーボード表示中は注意書きバナーを畳んで、会話の表示領域を確保する */
       body.kb-open .notice{ display:none; }
+      body.kb-open .composer-sub{ display:none; }
       /* タイムライン最下部の区切りボタン */
       .end-row{ display:flex; justify-content:center; margin:2px 0 14px; }
       .end-btn{
@@ -296,6 +297,20 @@
         font-size:16.5px;font-weight:700;
       }
       #sendBtn:disabled{ opacity:.45; }
+      .type-bar{
+        display:block;width:100%;
+        min-height:48px;
+        padding:11px 14px;
+        border:1.5px dashed #B9B5A8;
+        border-radius:22px;
+        background:var(--card);
+        color:var(--sub);
+        font-size:16px;font-family:inherit;
+        text-align:left;
+        margin-bottom:6px;
+        cursor:pointer;
+      }
+      .type-bar[hidden]{ display:none; }
       .composer-sub{
         display:flex;justify-content:space-between;align-items:center;
         margin-top:4px;
@@ -447,13 +462,14 @@
         <div id="composer" hidden>
           <div class="chips" id="chips" hidden></div>
           <div class="choices" id="choices" hidden></div>
+          <button class="type-bar" id="typeBar" type="button" hidden>タップして、文字で入力する</button>
           <form class="input-row" id="inputForm" hidden>
             <textarea id="textInput" rows="1" placeholder="短くて構いません" aria-label="メモルへのメッセージ"></textarea>
             <button id="sendBtn" type="submit">送る</button>
           </form>
           <div class="composer-sub">
             <button class="mini-link" id="moodRedoBtn" type="button">調子を選び直す</button>
-            <button class="mini-link" id="typeToggleBtn" type="button" hidden>文字を打つ</button>
+            <button class="mini-link" id="typeToggleBtn" type="button" hidden>選択肢にもどる</button>
           </div>
         </div>
 
@@ -558,6 +574,7 @@
         var textInput = document.getElementById("textInput");
         var sendBtn = document.getElementById("sendBtn");
         var typeToggleBtn = document.getElementById("typeToggleBtn");
+        var typeBar = document.getElementById("typeBar");
         var closedPanel = document.getElementById("closedPanel");
         var chatView = document.getElementById("chatView");
         var noteView = document.getElementById("noteView");
@@ -779,11 +796,14 @@
         /* ---------- AI応答 ---------- */
         function systemInstruction(){
           var s = "あなたは記録係のキャラクター『メモル』です。心療内科・メンタル通院中の人が、診察で言いたいことを整理する手伝いをします。" +
-            "口調は事務的で簡潔に。過剰な共感や励ましはしないでください。返信は最大3文まで。" +
-            "医療の判断・診断・薬の助言は絶対にせず、その話題には「それは先生に聞いてください。メモには残しておきます」と返してください。" +
-            "ユーザーの言葉はノートに記録済みなので、受け取ったことを短く伝えるだけで十分です。質問は一度に1つまで。";
+            "口調は事務的で簡潔に。ただし会話は普通に続けてください。雑談や日常の話題には普通に応じ、質問には分かる範囲で答え、短い相づちや感想も返してよいです。過剰な共感や励ましはしないでください。返信は最大3文まで。" +
+            "まず相手の言葉を短く受け止めてから本題に入ってください。同じ文を繰り返さないでください。" +
+            "医療の判断・診断・薬や治療方針の助言だけは絶対にしないでください。その話題のときは突き放さず、「それは先生の担当です」と伝えたうえで、先生に聞く質問としてノートに残す形に言い換えてください。医療判断でない日常の工夫の話は普通にしてよいです。" +
+            "ユーザーの言葉はノートに記録済みです。質問は一度に1つまで。" +
+            "返信は必ず1つの質問で終えてください。そのうえで返信の最後に、その質問に対する『ユーザーの返事の候補』を3個、必ず次の形式で付けてください：[選択肢] 候補A｜候補B｜候補C。" +
+            "候補は話題のメニューではなく、直前の質問への答えを、ユーザーの一人称の言葉で書いてください（例：質問が『どんな気持ちですか』なら『不安が強い』『もやもやする』『うまく言えない』）。答えにくい質問のときは、最後の候補に『うまく言えない』のような逃げ道を入れてください。";
           if(mood !== null && mood <= 1){
-            s += "今日はユーザーの調子が低い日です。返信は必ず1文・40文字以内にしてください。";
+            s += "今日はユーザーの調子が低い日です。返信は必ず1文・40文字以内にしてください（[選択肢]の部分は文字数に数えません）。";
           }
           return s;
         }
@@ -848,8 +868,10 @@
           showTyping();
           fetchReply(text).then(function(reply){
             hideTyping();
-            addMemoruBubble(reply);
-            history.push({ role:"assistant", content:reply });
+            var parsed = parseChoices(reply);
+            addMemoruBubble(parsed.text);
+            history.push({ role:"assistant", content:parsed.text });
+            if(parsed.choices && mood !== null && mood <= 1) buildChoices(parsed.choices);
             if(crisis) showSupportCard();
             sending = false;
             sendBtn.disabled = false;
@@ -901,8 +923,10 @@
               /* 低負荷モードでも下書きが見えるよう、文字入力の形で戻す */
               typingMode = true;
               choicesEl.hidden = true;
+              typeBar.hidden = true;
               inputForm.hidden = false;
-              typeToggleBtn.textContent = "選択肢に戻る";
+              typeToggleBtn.hidden = false;
+              typeToggleBtn.textContent = "選択肢にもどる";
             }
             textInput.value = savedDraft;
             textInput.dispatchEvent(new Event("input"));
@@ -919,8 +943,8 @@
             chipsEl.hidden = true;
             inputForm.hidden = true;
             choicesEl.hidden = false;
-            typeToggleBtn.hidden = false;
-            typeToggleBtn.textContent = "文字を打つ";
+            typeBar.hidden = false;
+            typeToggleBtn.hidden = true;
           }else{
             choicesEl.hidden = true;
             typeToggleBtn.hidden = true;
@@ -963,35 +987,52 @@
           setTimeout(syncViewport, 60);
         });
 
-        LOW_CHOICES.forEach(function(c){
-          var b = document.createElement("button");
-          b.type = "button"; b.className = "choice-btn"; b.textContent = c;
-          b.addEventListener("click", function(){ sendUserText(c); });
-          choicesEl.appendChild(b);
-        });
-        var endBtn = document.createElement("button");
-        endBtn.type = "button"; endBtn.className = "choice-btn end"; endBtn.textContent = LOW_END;
-        endBtn.addEventListener("click", function(){
-          addUserBubble(LOW_END, false);
-          endSession("了解。今日はここまでです。ノートに残してあります。");
-        });
-        choicesEl.appendChild(endBtn);
+        /* 選択肢は会話に合わせて作り直す。末尾には必ず「終わる」を付ける */
+        function buildChoices(list){
+          choicesEl.innerHTML = "";
+          (list && list.length ? list : LOW_CHOICES).forEach(function(c){
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "choice-btn"; b.textContent = c;
+            b.addEventListener("click", function(){ sendUserText(c); });
+            choicesEl.appendChild(b);
+          });
+          var endBtn = document.createElement("button");
+          endBtn.type = "button"; endBtn.className = "choice-btn end"; endBtn.textContent = LOW_END;
+          endBtn.addEventListener("click", function(){
+            addUserBubble(LOW_END, false);
+            endSession("了解。今日はここまでです。ノートに残してあります。");
+          });
+          choicesEl.appendChild(endBtn);
+        }
+        buildChoices(LOW_CHOICES);
 
+        /* AI返信の末尾 [選択肢] A｜B｜C を取り出してボタン化する */
+        function parseChoices(reply){
+          var m = reply.match(/\[選択肢\]\s*([^\n]+)\s*$/);
+          if(!m) return { text: reply, choices: null };
+          var list = m[1].split(/[｜|]/).map(function(x){ return x.trim(); }).filter(function(x){ return x && x.length <= 24; }).slice(0, 3);
+          var text = reply.slice(0, m.index).trim();
+          if(!text || !list.length) return { text: reply, choices: null };
+          return { text: text, choices: list };
+        }
+
+        /* 入力欄とまったく同じ場所にあるバーを押すと、文字入力に切り替わる */
+        typeBar.addEventListener("click", function(){
+          typingMode = true;
+          choicesEl.hidden = true;
+          typeBar.hidden = true;
+          inputForm.hidden = false;
+          typeToggleBtn.hidden = false;
+          typeToggleBtn.textContent = "選択肢にもどる";
+          textInput.focus();
+        });
         typeToggleBtn.addEventListener("click", function(){
-          if(inputForm.hidden){
-            /* 「文字を打つ」を押した時点で選択肢エリアを畳み、直前の吹き出しが見えるスペースを確保する */
-            typingMode = true;
-            choicesEl.hidden = true;
-            inputForm.hidden = false;
-            typeToggleBtn.textContent = "選択肢に戻る";
-            textInput.focus();
-          }else{
-            typingMode = false;
-            inputForm.hidden = true;
-            choicesEl.hidden = false;
-            typeToggleBtn.textContent = "文字を打つ";
-            textInput.blur();
-          }
+          typingMode = false;
+          inputForm.hidden = true;
+          choicesEl.hidden = false;
+          typeBar.hidden = false;
+          typeToggleBtn.hidden = true;
+          textInput.blur();
         });
 
         document.getElementById("moodRedoBtn").addEventListener("click", function(){

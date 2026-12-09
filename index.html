@@ -1,0 +1,1159 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>メモルチャット（実験版）</title>
+    <style>
+      :root{
+        --teal:#1E4D4E;
+        --teal-dark:#173B3C;
+        --paper:#F7F6F2;
+        --card:#FFFFFF;
+        --line:#E2E0D8;
+        --bubble:#EBF1F1;
+        --ink:#1F2424;
+        --sub:#5A6565;
+        --red:#C83E3B;
+        --yellow:#E5B83B;
+        --bottom-padding:0px;
+      }
+      *{ box-sizing:border-box; }
+      [hidden]{ display:none !important; }
+      html,body{ height:100%; }
+      body{
+        margin:0;
+        background:#E9E7DF;
+        color:var(--ink);
+        font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;
+        font-size:17px;
+        line-height:1.65;
+        -webkit-text-size-adjust:100%;
+      }
+      button{ font-family:inherit; cursor:pointer; }
+      button:focus-visible, a:focus-visible, textarea:focus-visible{
+        outline:3px solid var(--yellow); outline-offset:2px;
+      }
+
+      .app{
+        max-width:480px;
+        margin:0 auto;
+        height:100dvh;
+        display:flex;
+        flex-direction:column;
+        background:var(--paper);
+        border-left:1px solid var(--line);
+        border-right:1px solid var(--line);
+      }
+
+      /* ---------- ヘッダー ---------- */
+      header{
+        background:var(--teal);
+        color:#fff;
+        display:flex;
+        align-items:center;
+        gap:10px;
+        padding:6px 12px;
+        flex:0 0 auto;
+      }
+      header .face{
+        width:38px;height:38px;flex:0 0 auto;
+        background:var(--bubble);
+        border-radius:50%;
+        display:flex;align-items:center;justify-content:center;
+        overflow:hidden;
+      }
+      header .face svg{ width:30px;height:30px; }
+      header .h-title{ font-size:17px;font-weight:700;letter-spacing:.02em; }
+      header .h-sub{ font-size:12.5px;opacity:.85;line-height:1.3; }
+      header .spacer{ flex:1; }
+      .note-btn{
+        position:relative;
+        min-height:44px;
+        padding:8px 14px;
+        border-radius:999px;
+        border:1.5px solid #fff;
+        background:transparent;
+        color:#fff;
+        font-size:15.5px;
+        font-weight:700;
+      }
+      .note-btn .badge{
+        position:absolute;top:-7px;right:-7px;
+        min-width:22px;height:22px;padding:0 5px;
+        border-radius:999px;
+        background:var(--yellow);color:var(--ink);
+        font-size:13px;font-weight:800;line-height:22px;text-align:center;
+        border:2px solid var(--teal);
+      }
+
+      .notice{
+        flex:0 0 auto;
+        margin:0;
+        padding:6px 16px;
+        font-size:13px;
+        line-height:1.5;
+        color:var(--sub);
+        background:#F1EFE7;
+        border-bottom:1px solid var(--line);
+      }
+      .storage-warning{
+        flex:0 0 auto;
+        margin:0;
+        padding:10px 16px;
+        font-size:14.5px;
+        line-height:1.55;
+        font-weight:700;
+        color:#8B2320;
+        background:#FBEAEA;
+        border-bottom:1px solid #E8C4C2;
+      }
+      /* キーボード表示中は注意書きバナーを畳んで、会話の表示領域を確保する */
+      body.kb-open .notice{ display:none; }
+      /* タイムライン最下部の区切りボタン */
+      .end-row{ display:flex; justify-content:center; margin:2px 0 14px; }
+      .end-btn{
+        min-height:44px;
+        padding:8px 18px;
+        border:1.5px solid var(--line);
+        border-radius:999px;
+        background:transparent;
+        color:var(--sub);
+        font-size:15px;font-weight:600;
+      }
+
+      /* ---------- チャット ---------- */
+      #chatView{ flex:1; display:flex; flex-direction:column; min-height:0; }
+      #timeline{
+        flex:1; overflow-y:auto;
+        padding:12px 14px 8px;
+        -webkit-overflow-scrolling:touch;
+      }
+      .msg{ display:flex; margin-bottom:16px; }
+      .msg.memoru{ justify-content:flex-start; }
+      .msg.user{ justify-content:flex-end; }
+      .avatar{
+        width:38px;height:38px;flex:0 0 auto;
+        margin-right:8px;margin-top:2px;
+        background:var(--bubble);
+        border:1px solid var(--line);
+        border-radius:50%;
+        display:flex;align-items:center;justify-content:center;
+        overflow:hidden;
+      }
+      .avatar svg{ width:30px;height:30px; }
+      .bubble{
+        max-width:82%;
+        padding:10px 14px;
+        font-size:17px;
+        line-height:1.65;
+        white-space:pre-wrap;
+        word-break:break-word;
+      }
+      .msg.memoru .bubble{
+        background:var(--bubble);
+        border-radius:16px;border-top-left-radius:4px;
+      }
+      .bubble-wrap{ position:relative; max-width:82%; }
+      .msg.user .bubble{
+        max-width:100%;
+        background:var(--card);
+        border:1.5px solid #D5D2C8;
+        border-radius:16px;border-top-right-radius:4px;
+      }
+      .msg.user.has-stamp{ margin-bottom:26px; }
+      .stamp{
+        position:absolute;
+        right:-4px;bottom:-14px;
+        padding:1px 9px;
+        border:2.5px solid var(--red);
+        border-radius:4px;
+        color:var(--red);
+        background:rgba(255,255,255,.88);
+        font-size:14.5px;font-weight:800;letter-spacing:.14em;
+        transform:rotate(-8deg);
+        pointer-events:none;
+        animation:stampIn .25s ease-out;
+      }
+      @keyframes stampIn{
+        0%{ transform:rotate(-8deg) scale(1.7); opacity:0; }
+        60%{ transform:rotate(-8deg) scale(.94); opacity:1; }
+        100%{ transform:rotate(-8deg) scale(1); opacity:1; }
+      }
+      @media (prefers-reduced-motion: reduce){
+        .stamp{ animation:none; }
+        .typing i{ animation:none; }
+      }
+      .typing{ display:inline-flex; gap:5px; align-items:center; padding:4px 2px; }
+      .typing i{
+        width:7px;height:7px;border-radius:50%;
+        background:var(--sub);display:block;
+        animation:blink 1.1s infinite;
+      }
+      .typing i:nth-child(2){ animation-delay:.18s; }
+      .typing i:nth-child(3){ animation-delay:.36s; }
+      @keyframes blink{ 0%,80%,100%{opacity:.25;} 40%{opacity:1;} }
+
+      .support-card{
+        margin:2px 0 18px 46px;
+        max-width:82%;
+        background:var(--card);
+        border:1px solid var(--line);
+        border-radius:12px;
+        padding:12px 14px;
+        font-size:15.5px;
+        line-height:1.6;
+      }
+      .support-card .sc-title{ font-weight:700; color:var(--ink); margin-bottom:4px; }
+      .support-card p{ margin:0 0 6px; color:var(--sub); }
+      .support-card ul{ margin:0; padding:0; list-style:none; }
+      .support-card li{ padding:3px 0; }
+      .support-card a{
+        color:var(--teal); font-weight:700;
+        display:inline-block; min-height:32px; line-height:32px;
+        text-decoration:underline; text-underline-offset:3px;
+      }
+
+      /* ---------- 調子ピッカー ---------- */
+      #moodPicker{ padding:2px 14px 8px 60px; }
+      #moodPicker .mp-label{ font-size:15.5px;color:var(--sub);margin:0 0 6px; }
+      .mood-btn{
+        display:flex;align-items:center;gap:12px;
+        width:100%;
+        min-height:48px;
+        margin-bottom:5px;
+        padding:6px 14px;
+        background:var(--card);
+        border:1.5px solid var(--line);
+        border-radius:12px;
+        font-size:17px;color:var(--ink);
+        text-align:left;
+      }
+      .mood-btn:active{ border-color:var(--yellow); background:#FDFBF3; }
+      .mood-num{
+        flex:0 0 auto;
+        width:36px;height:36px;border-radius:9px;
+        background:var(--teal);color:#fff;
+        font-size:18px;font-weight:800;
+        display:flex;align-items:center;justify-content:center;
+      }
+      .mood-btn .mood-label{ font-weight:600; }
+
+      /* ---------- 入力エリア ---------- */
+      #composer{
+        flex:0 0 auto;
+        border-top:1px solid var(--line);
+        background:var(--paper);
+        padding:10px 12px calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      #composer[hidden]{ display:none; }
+      .chips{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+      .chip{
+        min-height:44px;
+        padding:8px 14px;
+        border-radius:999px;
+        border:1.5px solid var(--teal);
+        background:var(--card);
+        color:var(--teal);
+        font-size:15.5px;font-weight:700;
+      }
+      .choices{ display:flex; flex-direction:column; gap:8px; margin-bottom:6px; }
+      .choice-btn{
+        width:100%;
+        min-height:54px;
+        padding:12px 14px;
+        border-radius:12px;
+        border:1.5px solid var(--teal);
+        background:var(--card);
+        color:var(--ink);
+        font-size:17px;font-weight:600;
+        text-align:left;
+      }
+      .choice-btn.end{ border-color:var(--line); color:var(--sub); }
+      .input-row{ display:flex; gap:8px; align-items:flex-end; }
+      #textInput{
+        flex:1;
+        font-size:17px;
+        line-height:1.5;
+        font-family:inherit;
+        padding:11px 14px;
+        border:1.5px solid #D5D2C8;
+        border-radius:22px;
+        background:var(--card);
+        color:var(--ink);
+        resize:none;
+        max-height:110px;
+        min-height:48px;
+      }
+      #sendBtn{
+        flex:0 0 auto;
+        min-height:48px;
+        padding:10px 18px;
+        border:none;border-radius:999px;
+        background:var(--teal);color:#fff;
+        font-size:16.5px;font-weight:700;
+      }
+      #sendBtn:disabled{ opacity:.45; }
+      .composer-sub{
+        display:flex;justify-content:space-between;align-items:center;
+        margin-top:4px;
+      }
+      .mini-link{
+        min-height:40px;
+        padding:6px 8px;
+        border:none;background:transparent;
+        color:var(--sub);
+        font-size:14.5px;
+        text-decoration:underline;text-underline-offset:3px;
+      }
+
+      /* ---------- 終了パネル ---------- */
+      #closedPanel{
+        flex:0 0 auto;
+        border-top:1px solid var(--line);
+        background:var(--paper);
+        padding:16px 14px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        text-align:center;
+      }
+      #closedPanel[hidden]{ display:none; }
+      #closedPanel p{ margin:0 0 12px; color:var(--sub); font-size:16px; }
+      #closedPanel .row{ display:flex; flex-direction:column; gap:8px; }
+      .btn{
+        flex:1;
+        min-height:52px;
+        padding:12px;
+        border-radius:12px;
+        font-size:16.5px;font-weight:700;
+      }
+      .btn.primary{ background:var(--teal); color:#fff; border:none; }
+      .btn.ghost{ background:var(--card); color:var(--teal); border:1.5px solid var(--teal); }
+
+      /* ---------- ノート画面 ---------- */
+      #noteView{ flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; }
+      #noteView[hidden]{ display:none; }
+      .note-head{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+      .note-head h2{ font-size:19px; margin:0; }
+      .note-note{ font-size:14.5px; color:var(--sub); margin:0 0 14px; }
+      .note-card{
+        background:var(--card);
+        border:1px solid #DCD9D0;
+        border-radius:12px;
+        padding:14px 16px;
+        margin-bottom:12px;
+      }
+      .note-meta{
+        display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+        font-size:14px;color:var(--sub);
+        margin-bottom:6px;
+      }
+      .mood-badge{
+        display:inline-block;
+        padding:1px 9px;
+        border:1.5px solid var(--sub);
+        border-radius:999px;
+        font-size:13px;font-weight:700;color:var(--sub);
+      }
+      .mini-stamp{
+        margin-left:auto;
+        padding:0 7px;
+        border:2px solid var(--red);
+        border-radius:3px;
+        color:var(--red);
+        font-size:12px;font-weight:800;letter-spacing:.12em;
+        transform:rotate(-6deg);
+      }
+      .note-text{ font-size:17px; font-weight:600; white-space:pre-wrap; word-break:break-word; }
+      .note-actions{ display:flex; justify-content:flex-end; margin-top:8px; }
+      .del-btn{
+        min-height:40px;
+        padding:6px 12px;
+        border:1px solid var(--line);border-radius:8px;
+        background:var(--card);color:var(--sub);
+        font-size:14.5px;
+      }
+      .del-btn.confirm{ background:var(--red); border-color:var(--red); color:#fff; font-weight:700; }
+      .note-empty{
+        text-align:center;
+        padding:36px 18px;
+        color:var(--sub);
+        font-size:16.5px;
+      }
+      .note-empty svg{ width:84px;height:84px; opacity:.9; }
+      .note-foot{
+        margin-top:auto;
+        padding-top:12px;
+        padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      .present-btn{
+        width:100%;
+        min-height:54px;
+        border:none;border-radius:12px;
+        background:var(--teal);color:#fff;
+        font-size:17px;font-weight:700;
+      }
+      .present-btn:disabled{ opacity:.4; }
+
+      /* ---------- 診察用 全画面表示 ---------- */
+      #presentMode{
+        position:fixed; inset:0; z-index:50;
+        background:#fff; color:#000;
+        overflow-y:auto;
+        padding:28px 22px calc(110px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      #presentMode[hidden]{ display:none; }
+      #presentMode h2{ font-size:22px; margin:0 0 6px; }
+      #presentMode .p-date{ font-size:16px; color:#333; margin:0 0 20px; }
+      #presentMode ul{ margin:0; padding-left:1.2em; }
+      #presentMode li{ font-size:21px; line-height:1.7; margin-bottom:14px; }
+      #presentMode li .p-meta{ display:block; font-size:15px; color:#444; }
+      .present-close{
+        position:fixed; left:50%; transform:translateX(-50%);
+        bottom:calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        width:min(440px, calc(100% - 32px));
+        min-height:56px;
+        border:none;border-radius:12px;
+        background:#000;color:#fff;
+        font-size:17px;font-weight:700;
+        z-index:51;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <span class="face" id="headerFace" aria-hidden="true"></span>
+        <div>
+          <div class="h-title">メモル</div>
+          <div class="h-sub">記録係／実験版</div>
+        </div>
+        <span class="spacer"></span>
+        <button class="note-btn" id="noteBtn" type="button"><span id="noteBtnLabel">ノートを見る</span><span class="badge" id="noteBadge" hidden>0</span></button>
+      </header>
+
+      <p class="notice">実験版です。会話はAI処理のためサーバーに送信されます。本家の診察メモ（データはスマホ内のみ）とは別物です。診断や治療の代わりにはなりません。</p>
+      <p class="storage-warning" id="storageWarning" role="alert" hidden></p>
+
+      <!-- チャット画面 -->
+      <main id="chatView">
+        <div id="timeline" aria-live="polite"></div>
+
+        <div id="moodPicker" hidden>
+          <p class="mp-label">タップで選んでください。</p>
+          <div id="moodButtons"></div>
+        </div>
+
+        <div id="composer" hidden>
+          <div class="chips" id="chips" hidden></div>
+          <div class="choices" id="choices" hidden></div>
+          <form class="input-row" id="inputForm" hidden>
+            <textarea id="textInput" rows="1" placeholder="短くて構いません" aria-label="メモルへのメッセージ"></textarea>
+            <button id="sendBtn" type="submit">送る</button>
+          </form>
+          <div class="composer-sub">
+            <button class="mini-link" id="moodRedoBtn" type="button">調子を選び直す</button>
+            <button class="mini-link" id="typeToggleBtn" type="button" hidden>文字を打つ</button>
+          </div>
+        </div>
+
+        <div id="closedPanel" hidden>
+          <p>今日はここまでです。ノートはこの端末に残してあります。</p>
+          <div class="row">
+            <button class="btn ghost" id="closedNoteBtn" type="button">ノートを見る</button>
+            <button class="btn primary" id="restartBtn" type="button">最初から話す（調子を選び直す）</button>
+          </div>
+        </div>
+      </main>
+
+      <!-- ノート画面 -->
+      <section id="noteView" hidden>
+        <div class="note-head">
+          <h2>ノート</h2>
+        </div>
+        <p class="note-note">原文のまま保存しています（AIで書き換えていません）。保存先はこの端末の中だけです。</p>
+        <div id="noteList"></div>
+        <div class="note-foot">
+          <button class="present-btn" id="presentBtn" type="button">診察用にまとめて表示</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- 診察用 全画面表示 -->
+    <div id="presentMode" hidden>
+      <h2>診察メモ</h2>
+      <p class="p-date" id="presentDate"></p>
+      <ul id="presentList"></ul>
+      <button class="present-close" id="presentCloseBtn" type="button">閉じる</button>
+    </div>
+
+    <script>
+      (function(){
+        "use strict";
+
+        var API_URL = "https://kairo-api.kazukifunahashi.workers.dev";
+        var STORE_KEY = "memoru-chat-notes-v1";
+        var BACKUP_KEY = "memoru-chat-notes-v1-backup";
+
+        var MOODS = [
+          { v:0, label:"限界" },
+          { v:1, label:"かなりつらい" },
+          { v:2, label:"あまり良くない" },
+          { v:3, label:"ふつう・ぼちぼち" },
+          { v:4, label:"まあまあ動ける" }
+        ];
+        /* チップは送信・記録せず、入力欄へ下書きを入れるだけ */
+        var CHIPS = [
+          { label:"一番つらい時間帯", template:"一番つらい時間帯は、" },
+          { label:"先生に聞きたいこと", template:"先生に聞きたいこと：" },
+          { label:"薬のことで気になること", template:"薬のことで気になること：" }
+        ];
+        var LOW_CHOICES = ["眠れていない", "薬のことで気になることがある", "先生に言いたいことがある"];
+        var LOW_END = "今日はこれだけ記録して終わる";
+        var CRISIS_WORDS = ["死にたい","消えたい","死のう","自殺","生きたくない","いなくなりたい","消えてしまいたい","死んでしまいたい","自分を傷つけ","リストカット","飛び降り","首を吊","もう限界で死"];
+
+        var MEMORU_SVG =
+          '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="メモル">' +
+          '<rect x="17" y="9" width="60" height="82" rx="11" fill="#1E4D4E"/>' +
+          '<rect x="17" y="9" width="9" height="82" rx="4" fill="#173B3C"/>' +
+          '<circle cx="21.5" cy="27" r="2.1" fill="#E5B83B"/>' +
+          '<circle cx="21.5" cy="50" r="2.1" fill="#E5B83B"/>' +
+          '<circle cx="21.5" cy="73" r="2.1" fill="#E5B83B"/>' +
+          '<ellipse cx="14" cy="60" rx="5.5" ry="10" fill="#1E4D4E"/>' +
+          '<path d="M33 44 Q40.5 49 48 44" stroke="#F7F6F2" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
+          '<circle cx="40.5" cy="48.5" r="2.1" fill="#F7F6F2"/>' +
+          '<path d="M54 44 Q61.5 49 69 44" stroke="#F7F6F2" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
+          '<circle cx="61.5" cy="48.5" r="2.1" fill="#F7F6F2"/>' +
+          '<path d="M45 63 Q51 67.5 57 63" stroke="#F7F6F2" stroke-width="3.2" fill="none" stroke-linecap="round"/>' +
+          '<g transform="rotate(28 84 62)">' +
+          '<rect x="81" y="44" width="6.5" height="24" rx="1.5" fill="#E5B83B"/>' +
+          '<rect x="81" y="40" width="6.5" height="5.5" rx="1.5" fill="#E58AA5"/>' +
+          '<path d="M81 68 L84.25 77 L87.5 68 Z" fill="#F3D9A4"/>' +
+          '<path d="M83 73.6 L84.25 77 L85.5 73.6 Z" fill="#1F2424"/>' +
+          '</g>' +
+          '<ellipse cx="80" cy="60" rx="5.5" ry="10" fill="#1E4D4E" transform="rotate(-14 80 60)"/>' +
+          '</svg>';
+
+        /* ---------- 状態 ---------- */
+        var mood = null;
+        var history = [];
+        var closed = false;
+        var sending = false;
+        var started = false; /* 調子を選んで会話が始まったか */
+        var typingMode = false; /* 低負荷モードで「文字を打つ」を選んでいるか */
+        var draft = ""; /* 調子を選び直すときに保持する、未送信の入力下書き（メモリ内のみ） */
+        var loadFailed = false; /* 保存データの読み込みに失敗したら true。以後の上書き保存を止める */
+        var memFallback = null;
+        var notes = loadNotes();
+
+        /* ---------- 要素 ---------- */
+        var appEl = document.querySelector(".app");
+        var timeline = document.getElementById("timeline");
+        var moodPicker = document.getElementById("moodPicker");
+        var moodButtons = document.getElementById("moodButtons");
+        var composer = document.getElementById("composer");
+        var chipsEl = document.getElementById("chips");
+        var choicesEl = document.getElementById("choices");
+        var inputForm = document.getElementById("inputForm");
+        var textInput = document.getElementById("textInput");
+        var sendBtn = document.getElementById("sendBtn");
+        var typeToggleBtn = document.getElementById("typeToggleBtn");
+        var closedPanel = document.getElementById("closedPanel");
+        var chatView = document.getElementById("chatView");
+        var noteView = document.getElementById("noteView");
+        var noteList = document.getElementById("noteList");
+        var noteBadge = document.getElementById("noteBadge");
+        var presentBtn = document.getElementById("presentBtn");
+        var presentMode = document.getElementById("presentMode");
+        var noteBtnLabel = document.getElementById("noteBtnLabel");
+
+        document.getElementById("headerFace").innerHTML = MEMORU_SVG;
+
+        /* ---------- ノート保存 ---------- */
+        function showStorageWarning(message){
+          var el = document.getElementById("storageWarning");
+          if(el){
+            el.textContent = message;
+            el.hidden = false;
+          }
+        }
+        function loadNotes(){
+          var raw = null;
+          try{
+            raw = localStorage.getItem(STORE_KEY);
+          }catch(e){ return memFallback || []; }
+          if(!raw) return [];
+          try{
+            var arr = JSON.parse(raw);
+            if(Array.isArray(arr)) return arr;
+            /* 配列以外だった場合も破損として扱い、空配列で上書きしない */
+            loadFailed = true;
+            try{ localStorage.setItem(BACKUP_KEY, raw); }catch(backupErr){}
+            return [];
+          }catch(parseErr){
+            /* JSON破損時は既存データを守るため、退避して上書きを止める */
+            loadFailed = true;
+            try{ localStorage.setItem(BACKUP_KEY, raw); }catch(backupErr2){}
+            return [];
+          }
+        }
+        function saveNotes(){
+          if(loadFailed){
+            showStorageWarning("データの読み込みに失敗したため、保護のため上書きを停止しています");
+            updateBadge();
+            return false;
+          }
+          try{
+            localStorage.setItem(STORE_KEY, JSON.stringify(notes));
+          }catch(e){
+            memFallback = notes;
+            showStorageWarning("端末の空き容量が足りないため、このメモは保存できませんでした");
+            updateBadge();
+            return false;
+          }
+          updateBadge();
+          return true;
+        }
+        function updateBadge(){
+          if(notes.length > 0){
+            noteBadge.hidden = false;
+            noteBadge.textContent = notes.length;
+          }else{
+            noteBadge.hidden = true;
+          }
+        }
+        function addNote(text){
+          var entry = {
+            id: Date.now() + "-" + Math.random().toString(36).slice(2,7),
+            text: text,
+            mood: mood,
+            ts: Date.now()
+          };
+          notes.push(entry);
+          var saved = saveNotes();
+          if(!saved){
+            /* 保存できなかったメモを「保存済み」として残さない */
+            notes = notes.filter(function(x){ return x.id !== entry.id; });
+            memFallback = notes;
+            updateBadge();
+          }
+          return saved;
+        }
+
+        /* ---------- 日付 ---------- */
+        var WD = ["日","月","火","水","木","金","土"];
+        function fmtDate(ts){
+          var d = new Date(ts);
+          var hh = ("0" + d.getHours()).slice(-2);
+          var mm = ("0" + d.getMinutes()).slice(-2);
+          return (d.getMonth()+1) + "/" + d.getDate() + "（" + WD[d.getDay()] + "） " + hh + ":" + mm;
+        }
+        function moodText(v){
+          if(v === null || v === undefined) return "";
+          for(var i=0;i<MOODS.length;i++){ if(MOODS[i].v === v) return "調子 " + v + "：" + MOODS[i].label; }
+          return "";
+        }
+
+        /* ---------- チャット描画 ---------- */
+        function scrollBottom(){
+          requestAnimationFrame(function(){ timeline.scrollTop = timeline.scrollHeight; });
+        }
+        /* キーボード表示時：メモルの直前の吹き出しが1つ見える位置までスクロールする */
+        function scrollToLastMemoru(){
+          requestAnimationFrame(function(){
+            var rows = timeline.querySelectorAll(".msg.memoru");
+            if(rows.length){
+              var last = rows[rows.length - 1];
+              var rowTop = last.getBoundingClientRect().top - timeline.getBoundingClientRect().top + timeline.scrollTop;
+              timeline.scrollTop = Math.max(0, rowTop - 10);
+            }else{
+              timeline.scrollTop = timeline.scrollHeight;
+            }
+          });
+        }
+        /* キーボードでビューポートが縮んだら、アプリの高さを実表示領域に合わせ、
+           注意書きバナーを畳んで、直前の吹き出しが見える位置へ寄せる */
+        var vv = window.visualViewport || null;
+        function syncViewport(){
+          if(!vv) return;
+          var keyboardOpen = (window.innerHeight - vv.height) > 120;
+          document.body.classList.toggle("kb-open", keyboardOpen);
+          appEl.style.height = keyboardOpen ? vv.height + "px" : "";
+          if(keyboardOpen){
+            scrollToLastMemoru();
+            setTimeout(scrollToLastMemoru, 120);
+          }else{
+            scrollBottom();
+          }
+        }
+        if(vv){
+          vv.addEventListener("resize", syncViewport);
+          vv.addEventListener("scroll", syncViewport);
+        }
+        /* タイムライン最下部の「ここまでにして閉じる」（常に末尾へ付け替える） */
+        var endRow = document.createElement("div");
+        endRow.className = "end-row";
+        var endRowBtn = document.createElement("button");
+        endRowBtn.type = "button";
+        endRowBtn.className = "end-btn";
+        endRowBtn.textContent = "ここまでにして閉じる";
+        endRowBtn.addEventListener("click", function(){ endSession(); });
+        endRow.appendChild(endRowBtn);
+        function moveEndRow(){
+          if(started && !closed) timeline.appendChild(endRow);
+        }
+        function addMemoruBubble(text){
+          var row = document.createElement("div");
+          row.className = "msg memoru";
+          var av = document.createElement("span");
+          av.className = "avatar"; av.setAttribute("aria-hidden","true");
+          av.innerHTML = MEMORU_SVG;
+          var b = document.createElement("div");
+          b.className = "bubble"; b.textContent = text;
+          row.appendChild(av); row.appendChild(b);
+          timeline.appendChild(row);
+          moveEndRow();
+          scrollBottom();
+          return row;
+        }
+        function addUserBubble(text, withStamp){
+          var row = document.createElement("div");
+          row.className = "msg user" + (withStamp ? " has-stamp" : "");
+          var wrap = document.createElement("div");
+          wrap.className = "bubble-wrap";
+          var b = document.createElement("div");
+          b.className = "bubble"; b.textContent = text;
+          wrap.appendChild(b);
+          if(withStamp){
+            var st = document.createElement("span");
+            st.className = "stamp"; st.textContent = "記録済み";
+            wrap.appendChild(st);
+          }
+          row.appendChild(wrap);
+          timeline.appendChild(row);
+          moveEndRow();
+          scrollBottom();
+        }
+        var typingRow = null;
+        function showTyping(){
+          typingRow = document.createElement("div");
+          typingRow.className = "msg memoru";
+          var av = document.createElement("span");
+          av.className = "avatar"; av.setAttribute("aria-hidden","true");
+          av.innerHTML = MEMORU_SVG;
+          var b = document.createElement("div");
+          b.className = "bubble";
+          b.innerHTML = '<span class="typing" aria-label="メモルが入力中"><i></i><i></i><i></i></span>';
+          typingRow.appendChild(av); typingRow.appendChild(b);
+          timeline.appendChild(typingRow);
+          moveEndRow();
+          scrollBottom();
+        }
+        function hideTyping(){
+          if(typingRow && typingRow.parentNode) typingRow.parentNode.removeChild(typingRow);
+          typingRow = null;
+        }
+        function showSupportCard(){
+          var card = document.createElement("div");
+          card.className = "support-card";
+          card.innerHTML =
+            '<div class="sc-title">相談先を置いておきます</div>' +
+            '<p>つらいときの連絡先です。メモは通常どおり記録しました。</p>' +
+            '<ul>' +
+            '<li>よりそいホットライン（24時間）<br><a href="tel:0120279338">0120-279-338</a></li>' +
+            '<li>#いのちSOS<br><a href="tel:0120061338">0120-061-338</a></li>' +
+            '<li>いのちの電話<br><a href="tel:0120783556">0120-783-556</a></li>' +
+            '<li>今すぐ危ないときは <a href="tel:119">119</a></li>' +
+            '</ul>';
+          timeline.appendChild(card);
+          moveEndRow();
+          scrollBottom();
+        }
+        function hasCrisis(text){
+          for(var i=0;i<CRISIS_WORDS.length;i++){
+            if(text.indexOf(CRISIS_WORDS[i]) !== -1) return true;
+          }
+          return false;
+        }
+
+        /* ---------- AI応答 ---------- */
+        function systemInstruction(){
+          var s = "あなたは記録係のキャラクター『メモル』です。心療内科・メンタル通院中の人が、診察で言いたいことを整理する手伝いをします。" +
+            "口調は事務的で簡潔に。過剰な共感や励ましはしないでください。返信は最大3文まで。" +
+            "医療の判断・診断・薬の助言は絶対にせず、その話題には「それは先生に聞いてください。メモには残しておきます」と返してください。" +
+            "ユーザーの言葉はノートに記録済みなので、受け取ったことを短く伝えるだけで十分です。質問は一度に1つまで。";
+          if(mood !== null && mood <= 1){
+            s += "今日はユーザーの調子が低い日です。返信は必ず1文・40文字以内にしてください。";
+          }
+          return s;
+        }
+        function fallbackReply(){
+          return "通信が切れましたが、ノートには記録しました。医療の判断は先生に聞いてください。";
+        }
+        function fetchReply(text){
+          var payload = {
+            message: text,
+            history: history.slice(-20),
+            systemInstruction: systemInstruction()
+          };
+          var ctrl = ("AbortController" in window) ? new AbortController() : null;
+          var timer = null;
+          /* AbortController が使えない環境でも、Promise.race で必ず15秒でタイムアウトさせる */
+          var timeoutPromise = new Promise(function(resolve, reject){
+            timer = setTimeout(function(){
+              if(ctrl){ try{ ctrl.abort(); }catch(e){} }
+              reject(new Error("timeout"));
+            }, 15000);
+          });
+          var fetchPromise = fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: ctrl ? ctrl.signal : undefined
+          }).then(function(res){
+            if(!res.ok) throw new Error("bad status");
+            return res.json();
+          }).then(function(data){
+            if(data && typeof data.reply === "string" && data.reply.trim()){
+              return data.reply.trim();
+            }
+            throw new Error("empty reply");
+          });
+          return Promise.race([fetchPromise, timeoutPromise]).then(function(reply){
+            if(timer) clearTimeout(timer);
+            return reply;
+          }).catch(function(){
+            if(timer) clearTimeout(timer);
+            return fallbackReply();
+          });
+        }
+
+        /* ---------- 送信フロー ---------- */
+        function sendUserText(text, opts){
+          opts = opts || {};
+          if(closed || sending) return;
+          text = (text || "").trim();
+          if(!text) return;
+          sending = true;
+          sendBtn.disabled = true;
+
+          var shouldRecord = opts.record !== false;
+          var saved = false;
+          if(shouldRecord) saved = addNote(text);
+          /* 保存に成功したときだけ「記録済み」スタンプを押す */
+          addUserBubble(text, shouldRecord && saved);
+          history.push({ role:"user", content:text });
+          var crisis = hasCrisis(text);
+
+          showTyping();
+          fetchReply(text).then(function(reply){
+            hideTyping();
+            addMemoruBubble(reply);
+            history.push({ role:"assistant", content:reply });
+            if(crisis) showSupportCard();
+            sending = false;
+            sendBtn.disabled = false;
+            scrollBottom();
+          });
+        }
+
+        function endSession(memoruLine){
+          if(closed) return;
+          closed = true;
+          addMemoruBubble(memoruLine || "了解。今回の記録はここで区切りました。ノートに残してあります。");
+          if(endRow.parentNode) endRow.parentNode.removeChild(endRow);
+          composer.hidden = true;
+          moodPicker.hidden = true;
+          closedPanel.hidden = false;
+          scrollBottom();
+        }
+
+        /* ---------- 調子選択 ---------- */
+        MOODS.forEach(function(m){
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mood-btn";
+          btn.innerHTML = '<span class="mood-num">' + m.v + '</span><span class="mood-label">' + m.label + '</span>';
+          btn.addEventListener("click", function(){ selectMood(m); });
+          moodButtons.appendChild(btn);
+        });
+
+        function selectMood(m){
+          mood = m.v;
+          started = true;
+          moodPicker.hidden = true;
+          addUserBubble("調子：" + m.v + "（" + m.label + "）", false);
+          history.push({ role:"user", content:"今日の調子は" + m.v + "（" + m.label + "）です。" });
+          var reply;
+          if(m.v <= 1){
+            reply = "了解。今日は入力なしで、押すだけにしましょう。一番近いものを選んでください。";
+          }else{
+            reply = "了解。何かあれば短く書いてください。";
+          }
+          addMemoruBubble(reply);
+          history.push({ role:"assistant", content:reply });
+          setupComposer();
+          /* 選び直す前に書いていた下書きがあれば、入力欄へ自動で戻す */
+          if(draft){
+            var savedDraft = draft;
+            draft = "";
+            if(mood !== null && mood <= 1){
+              /* 低負荷モードでも下書きが見えるよう、文字入力の形で戻す */
+              typingMode = true;
+              choicesEl.hidden = true;
+              inputForm.hidden = false;
+              typeToggleBtn.textContent = "選択肢に戻る";
+            }
+            textInput.value = savedDraft;
+            textInput.dispatchEvent(new Event("input"));
+          }
+          moveEndRow();
+          scrollBottom();
+        }
+
+        function setupComposer(){
+          composer.hidden = false;
+          closedPanel.hidden = true;
+          typingMode = false;
+          if(mood !== null && mood <= 1){
+            chipsEl.hidden = true;
+            inputForm.hidden = true;
+            choicesEl.hidden = false;
+            typeToggleBtn.hidden = false;
+            typeToggleBtn.textContent = "文字を打つ";
+          }else{
+            choicesEl.hidden = true;
+            typeToggleBtn.hidden = true;
+            inputForm.hidden = false;
+            chipsEl.hidden = false;
+          }
+        }
+
+        /* チップは下書きを入力欄に入れるだけ。送信も記録もしない */
+        CHIPS.forEach(function(c){
+          var b = document.createElement("button");
+          b.type = "button"; b.className = "chip"; b.textContent = c.label;
+          b.addEventListener("click", function(){
+            if(closed || sending) return;
+            var cur = textInput.value;
+            textInput.value = cur ? cur.replace(/\s+$/,"") + "\n" + c.template : c.template;
+            textInput.dispatchEvent(new Event("input"));
+            textInput.focus();
+            var len = textInput.value.length;
+            try{ textInput.setSelectionRange(len, len); }catch(e){}
+          });
+          chipsEl.appendChild(b);
+        });
+
+        /* 入力中はチップを隠し、メモルの直前の問いかけを見えるようにする */
+        textInput.addEventListener("focus", function(){
+          chipsEl.hidden = true;
+          /* 低負荷モードで文字入力に切り替えたら、大きな選択肢エリアを畳んでタイムラインの表示領域を確保する */
+          if(typingMode) choicesEl.hidden = true;
+          /* visualViewport に頼らず、フォーカスの時点で注意書きバナーを確実に畳む */
+          document.body.classList.add("kb-open");
+          /* キーボードのアニメーション後に少し遅れて、直前のメモルの吹き出しへ寄せる */
+          setTimeout(scrollToLastMemoru, 60);
+          setTimeout(scrollToLastMemoru, 300);
+          setTimeout(scrollToLastMemoru, 450);
+        });
+        textInput.addEventListener("blur", function(){
+          if(mood !== null && mood > 1 && !closed) chipsEl.hidden = false;
+          if(!vv) document.body.classList.remove("kb-open");
+          setTimeout(syncViewport, 60);
+        });
+
+        LOW_CHOICES.forEach(function(c){
+          var b = document.createElement("button");
+          b.type = "button"; b.className = "choice-btn"; b.textContent = c;
+          b.addEventListener("click", function(){ sendUserText(c); });
+          choicesEl.appendChild(b);
+        });
+        var endBtn = document.createElement("button");
+        endBtn.type = "button"; endBtn.className = "choice-btn end"; endBtn.textContent = LOW_END;
+        endBtn.addEventListener("click", function(){
+          addUserBubble(LOW_END, false);
+          endSession("了解。今日はここまでです。ノートに残してあります。");
+        });
+        choicesEl.appendChild(endBtn);
+
+        typeToggleBtn.addEventListener("click", function(){
+          if(inputForm.hidden){
+            /* 「文字を打つ」を押した時点で選択肢エリアを畳み、直前の吹き出しが見えるスペースを確保する */
+            typingMode = true;
+            choicesEl.hidden = true;
+            inputForm.hidden = false;
+            typeToggleBtn.textContent = "選択肢に戻る";
+            textInput.focus();
+          }else{
+            typingMode = false;
+            inputForm.hidden = true;
+            choicesEl.hidden = false;
+            typeToggleBtn.textContent = "文字を打つ";
+            textInput.blur();
+          }
+        });
+
+        document.getElementById("moodRedoBtn").addEventListener("click", function(){
+          if(closed) return;
+          /* 未送信の入力は確認なしで下書きとして保持し、消えていないことを1行で伝える */
+          var unsent = textInput.value;
+          var hasDraft = unsent.trim().length > 0;
+          if(hasDraft) draft = unsent;
+          /* 下書きへ退避した直後は入力欄を空に戻す（復元は次の調子を選んだとき） */
+          textInput.value = "";
+          textInput.style.height = "auto";
+          started = false;
+          if(endRow.parentNode) endRow.parentNode.removeChild(endRow);
+          composer.hidden = true;
+          moodPicker.hidden = false;
+          if(hasDraft) addMemoruBubble("入力中の文は下書きに残してあります。");
+          scrollBottom();
+        });
+
+        inputForm.addEventListener("submit", function(ev){
+          ev.preventDefault();
+          var v = textInput.value;
+          textInput.value = "";
+          textInput.style.height = "auto";
+          sendUserText(v);
+        });
+        textInput.addEventListener("input", function(){
+          textInput.style.height = "auto";
+          textInput.style.height = Math.min(textInput.scrollHeight, 110) + "px";
+        });
+        textInput.addEventListener("keydown", function(ev){
+          if(ev.key === "Enter" && !ev.shiftKey && !ev.isComposing){
+            ev.preventDefault();
+            inputForm.requestSubmit();
+          }
+        });
+
+        /* ---------- 終了・再開 ---------- */
+        document.getElementById("restartBtn").addEventListener("click", function(){
+          closed = false;
+          started = false;
+          draft = "";
+          mood = null;
+          history = [];
+          timeline.innerHTML = "";
+          closedPanel.hidden = true;
+          startConversation();
+        });
+
+        /* ---------- ノート画面 ---------- */
+        function showNote(){
+          chatView.hidden = true;
+          noteView.hidden = false;
+          noteBtnLabel.textContent = "チャットに戻る";
+          renderNotes();
+        }
+        function showChat(){
+          noteView.hidden = true;
+          noteBtnLabel.textContent = "ノートを見る";
+          chatView.hidden = false;
+          scrollBottom();
+        }
+        document.getElementById("noteBtn").addEventListener("click", function(){
+          if(noteView.hidden) showNote(); else showChat();
+        });
+        document.getElementById("closedNoteBtn").addEventListener("click", showNote);
+
+        function renderNotes(){
+          noteList.innerHTML = "";
+          if(notes.length === 0){
+            var empty = document.createElement("div");
+            empty.className = "note-empty";
+            empty.innerHTML = MEMORU_SVG +
+              "<p>まだノートは白紙です。思いついた単語を1つメモルに渡すだけで、ここに溜まります。</p>";
+            noteList.appendChild(empty);
+            presentBtn.disabled = true;
+            return;
+          }
+          presentBtn.disabled = false;
+          var sorted = notes.slice().sort(function(a,b){ return b.ts - a.ts; });
+          sorted.forEach(function(n){
+            var card = document.createElement("div");
+            card.className = "note-card";
+            var meta = document.createElement("div");
+            meta.className = "note-meta";
+            var dateSpan = document.createElement("span");
+            dateSpan.textContent = fmtDate(n.ts);
+            meta.appendChild(dateSpan);
+            if(n.mood !== null && n.mood !== undefined){
+              var badge = document.createElement("span");
+              badge.className = "mood-badge";
+              badge.textContent = moodText(n.mood);
+              meta.appendChild(badge);
+            }
+            var st = document.createElement("span");
+            st.className = "mini-stamp"; st.textContent = "記録済";
+            meta.appendChild(st);
+            var body = document.createElement("div");
+            body.className = "note-text";
+            body.textContent = n.text;
+            var actions = document.createElement("div");
+            actions.className = "note-actions";
+            var del = document.createElement("button");
+            del.type = "button"; del.className = "del-btn"; del.textContent = "削除";
+            del.addEventListener("click", function(){
+              if(del.dataset.armed === "1"){
+                notes = notes.filter(function(x){ return x.id !== n.id; });
+                saveNotes();
+                renderNotes();
+              }else{
+                del.dataset.armed = "1";
+                del.classList.add("confirm");
+                del.textContent = "本当に削除する";
+                setTimeout(function(){
+                  del.dataset.armed = "";
+                  del.classList.remove("confirm");
+                  del.textContent = "削除";
+                }, 3000);
+              }
+            });
+            actions.appendChild(del);
+            card.appendChild(meta);
+            card.appendChild(body);
+            card.appendChild(actions);
+            noteList.appendChild(card);
+          });
+        }
+
+        /* ---------- 診察用表示 ---------- */
+        presentBtn.addEventListener("click", function(){
+          var list = document.getElementById("presentList");
+          list.innerHTML = "";
+          var sorted = notes.slice().sort(function(a,b){ return a.ts - b.ts; });
+          sorted.forEach(function(n){
+            var li = document.createElement("li");
+            var meta = document.createElement("span");
+            meta.className = "p-meta";
+            meta.textContent = fmtDate(n.ts) + (n.mood !== null && n.mood !== undefined ? "／" + moodText(n.mood) : "");
+            li.appendChild(meta);
+            li.appendChild(document.createTextNode(n.text));
+            list.appendChild(li);
+          });
+          var now = new Date();
+          document.getElementById("presentDate").textContent =
+            now.getFullYear() + "年" + (now.getMonth()+1) + "月" + now.getDate() + "日（" + WD[now.getDay()] + "）時点の記録";
+          presentMode.hidden = false;
+          presentMode.scrollTop = 0;
+        });
+        document.getElementById("presentCloseBtn").addEventListener("click", function(){
+          presentMode.hidden = true;
+        });
+
+        /* ---------- 開始 ---------- */
+        function startConversation(){
+          addMemoruBubble("お疲れさまです。記録係のメモルです。今の調子を0〜4で教えてください。言葉は短くて構いません。");
+          moodPicker.hidden = false;
+          scrollBottom();
+        }
+        updateBadge();
+        if(loadFailed) showStorageWarning("データの読み込みに失敗したため、保護のため上書きを停止しています");
+        startConversation();
+      })();
+    </script>
+  </body>
+</html>
